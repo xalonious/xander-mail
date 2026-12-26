@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, CircleAlert, Inbox, LoaderCircle, Mail, Paperclip, PenLine, RefreshCw, Search, Send, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CircleAlert, Inbox, LoaderCircle, Mail, Paperclip, PenLine, RefreshCw, Search, Send, Trash2, X } from "lucide-react";
 import type { MailPage, MailThread } from "@/lib/types";
 import { composeFields, validateCompose, type ComposeErrors, type ComposeField } from "@/lib/compose-validation";
 import { readApiResponse } from "@/lib/api-response";
@@ -45,6 +45,7 @@ export default function MailApp({ fromAddress, fromName }: MailAppProps) {
   const [thread, setThread] = useState<MailThread | null>(null);
   const [loading, setLoading] = useState(true);
   const [threadLoading, setThreadLoading] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [compose, setCompose] = useState<ComposeState | null>(null);
@@ -112,6 +113,22 @@ export default function MailApp({ fromAddress, fromName }: MailAppProps) {
       setThread({ ...thread, unread: action === "unread" });
       setRefresh((value) => value + 1);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not update Gmail."); }
+  }
+
+  async function deleteConversation() {
+    if (!thread || deleting || !window.confirm("Move this entire conversation to Gmail Trash?")) return;
+    const id = thread.gmailThreadId;
+    setDeleting(true);
+    setError("");
+    try {
+      await json(await fetch(`/api/threads/${id}`, { method: "DELETE" }));
+      setPage((current) => current ? { ...current, threads: current.threads.filter((item) => item.gmailThreadId !== id) } : current);
+      setThread(null);
+      setSelectedId(null);
+      setNotice("Conversation moved to Gmail Trash.");
+      setRefresh((value) => value + 1);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not move conversation to Trash."); }
+    finally { setDeleting(false); }
   }
 
   function startReply() {
@@ -239,7 +256,7 @@ export default function MailApp({ fromAddress, fromName }: MailAppProps) {
           {threadLoading ? <div className="flex min-h-full flex-col items-center justify-center text-center text-[#a0a8ac]"><LoaderCircle className="animate-spin" size={23} /></div> : null}
           {!thread && !threadLoading ? <div className="flex min-h-full flex-col items-center justify-center text-center text-[#a0a8ac] max-[730px]:min-h-[300px]"><div className="grid size-[53px] place-items-center rounded-full border border-[#e4e8ea] text-[#9ba6ac]"><Mail size={25} strokeWidth={1.4} /></div><h2 className="mt-[18px] text-[15px] font-semibold text-[#4c555a]">Select a conversation</h2><p className="mt-[7px] text-xs">Choose a message from the list to read it here.</p></div> : null}
           {thread && !threadLoading ? <div className="mx-auto max-w-[900px] px-[38px] pb-16 max-[1050px]:px-[26px] max-[730px]:px-[22px] max-[730px]:pb-[50px]">
-            <div className="flex h-[62px] items-center justify-between border-b border-[var(--line)] max-[730px]:h-[52px]"><button className="flex items-center gap-2 border-0 bg-transparent px-0 py-[7px] text-xs font-medium capitalize text-[#63717a] hover:text-[var(--blue)]" onClick={() => { setThread(null); setSelectedId(null); }}><ArrowLeft size={16} /> <span>Back to {folder}</span></button><button className="inline-grid size-[34px] shrink-0 place-items-center rounded-md border-0 bg-transparent text-[#687277] hover:bg-[#f0f2f3] hover:text-[#263d5d]" title={thread.unread ? "Mark read" : "Mark unread"} aria-label={thread.unread ? "Mark read" : "Mark unread"} onClick={() => void act(thread.unread ? "read" : "unread")}><Mail size={17} /></button></div>
+            <div className="flex h-[62px] items-center justify-between border-b border-[var(--line)] max-[730px]:h-[52px]"><button className="flex items-center gap-2 border-0 bg-transparent px-0 py-[7px] text-xs font-medium capitalize text-[#63717a] hover:text-[var(--blue)]" onClick={() => { setThread(null); setSelectedId(null); }}><ArrowLeft size={16} /> <span>Back to {folder}</span></button><div className="flex items-center gap-1"><button className="inline-grid size-[34px] shrink-0 place-items-center rounded-md border-0 bg-transparent text-[#687277] hover:bg-[#f0f2f3] hover:text-[#263d5d] disabled:opacity-50" title={thread.unread ? "Mark read" : "Mark unread"} aria-label={thread.unread ? "Mark read" : "Mark unread"} disabled={deleting} onClick={() => void act(thread.unread ? "read" : "unread")}><Mail size={17} /></button><button className="inline-grid size-[34px] shrink-0 place-items-center rounded-md border-0 bg-transparent text-[#687277] hover:bg-[#fff1ef] hover:text-[#a84438] disabled:opacity-50" title="Move conversation to Gmail Trash" aria-label="Delete conversation" disabled={deleting} onClick={() => void deleteConversation()}>{deleting ? <LoaderCircle size={17} className="animate-spin" /> : <Trash2 size={17} />}</button></div></div>
             <div className="border-b border-[var(--line)] pb-[26px] pt-[31px] max-[730px]:pt-6"><span className="text-[10px] font-bold tracking-[.1em] text-[#929a9d]">CONVERSATION</span><h2 className="mt-[9px] break-words text-[clamp(23px,2vw,30px)] font-semibold leading-[1.25] tracking-[-.04em]">{thread.latest.subject}</h2><p className="mt-[10px] text-[11px] text-[#8b9498]">{thread.messages.length} message{thread.messages.length === 1 ? "" : "s"} <span className="mx-[5px]" aria-hidden="true">·</span> Last activity {timeLabel(thread.latest.date)}</p></div>
             <div>{thread.messages.map((message, index) => <article key={message.gmailMessageId} className="border-b border-[var(--line)] pb-[30px] pt-[26px]">
               <div className="flex items-start gap-[11px]"><span className="grid size-[34px] shrink-0 place-items-center rounded bg-[#edf0f2] text-[13px] font-semibold text-[#53616b]" aria-hidden="true">{(message.from.name || message.from.address)[0].toUpperCase()}</span><div className="min-w-0 flex-1"><div className="flex items-baseline justify-between gap-3 max-[520px]:items-start"><strong className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-[13px] font-semibold">{message.from.name || message.from.address}</strong><time className="shrink-0 text-[11px] text-[#8c969a] max-[520px]:text-[10px]" dateTime={message.date}>{timeLabel(message.date)}</time></div><p className="mt-1 break-words text-[11px] leading-normal text-[#8a9499]">From {message.from.address} <span className="mx-[3px]" aria-hidden="true">·</span> To {message.to.map((item) => item.address).join(", ")}</p>{message.cc.length ? <p className="mt-1 break-words text-[11px] leading-normal text-[#8a9499]">Cc {message.cc.map((item) => item.address).join(", ")}</p> : null}</div></div>

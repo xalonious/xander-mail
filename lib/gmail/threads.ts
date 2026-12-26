@@ -39,6 +39,11 @@ export async function modifyThread(id: string, addLabelIds: string[] = [], remov
   });
 }
 
+export async function trashThread(id: string): Promise<void> {
+  await getThread(id);
+  await gmail(`/threads/${encodeURIComponent(id)}/trash`, { method: "POST" });
+}
+
 export async function insertSentCopy(mime: Buffer, gmailThreadId?: string): Promise<{ gmailMessageId: string; gmailThreadId: string }> {
   const inserted = await gmail<{ id: string; threadId: string }>("/messages?internalDateSource=dateHeader", {
     method: "POST", headers: { "Content-Type": "application/json" },

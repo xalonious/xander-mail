@@ -9,5 +9,5 @@ export function scopedQuery(folder: Folder, search = ""): string {
   const address = getPrimaryAddress();
   const addressTerms = [`to:${address}`, `cc:${address}`, `from:${address}`];
   const sanitized = search.trim().slice(0, 200).replace(/[{}()]/g, " ");
-  return `${folderQuery[folder]} {${addressTerms.join(" ")}}${sanitized ? ` (${sanitized})` : ""}`;
+  return `${folderQuery[folder]} -in:trash {${addressTerms.join(" ")}}${sanitized ? ` (${sanitized})` : ""}`;
 }
